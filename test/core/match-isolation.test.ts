@@ -31,7 +31,7 @@ describe("isIdentifierChar", () => {
     expect(isIdentifierChar(undefined)).toBe(false);
   });
 
-  it("excludes CJK ideographs, kana, and hangul that lack word spaces", () => {
+  it("treats Han, Hiragana, Katakana, and Hangul as prose characters, not identifier characters", () => {
     for (const char of ["漢", "的", "あ", "ア", "ー", "・", "々", "한"]) {
       expect(isIdentifierChar(char.codePointAt(0))).toBe(false);
     }
@@ -101,6 +101,12 @@ describe("scanMatchRange", () => {
     expect(scan(["运行bun脚本并检查输出"], "bun").violations).toEqual([]);
     expect(scan(["コーヒーを飲む"], "ヒー").violations).toEqual([]);
     expect(scan(["한국어테스트"], "테스트").violations).toEqual([]);
+  });
+
+  it("accepts CJK neighbours and misses an identifier that mixes CJK with ASCII", () => {
+    expect(scan(["const 変数 = 1;"], "数").violations).toEqual([]);
+    expect(scan(["脚本bun脚本"], "bun").violations).toEqual([]);
+    expect(scan(["run_脚本"], "脚本").violations).toEqual([]);
   });
 
   it("still flags an ASCII identifier boundary next to CJK text", () => {
