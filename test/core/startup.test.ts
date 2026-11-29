@@ -251,6 +251,33 @@ describe("codemode guideline refresh", () => {
       }
     });
   });
+
+  it("re-registers tools on input, before any extension's before_agent_start builds the prompt", async () => {
+    await withTempDir("startup-codemode-input-", async (dir) => {
+      const home = join(dir, "home");
+      await mkdir(join(home, ".config", "pi-hashline-edit-pro"), { recursive: true });
+      vi.stubEnv("HOME", home);
+      vi.stubEnv("XDG_CONFIG_HOME", "");
+      try {
+        const { pi, handlers, getActive, getTool } = makePiStub(["read", "replace", "insert", "grep", "undo_last_change"]);
+        const { default: register } = await import("../../index");
+        register(pi);
+        await handlers.get("session_start")!({}, { cwd: dir, ui: { notify: vi.fn() } });
+        const readProperties = () => Object.keys((getTool("read").parameters as { properties: Record<string, unknown> }).properties);
+        expect(readProperties()).not.toContain("anchors");
+
+        pi.setActiveTools([...getActive(), "codemode"]);
+        const result = await handlers.get("input")!({ text: "hi", source: "interactive" }, { cwd: dir, ui: { notify: vi.fn() } });
+        expect(result === undefined || (result as { action?: string }).action === "continue").toBe(true);
+        expect(readProperties()).toContain("anchors");
+        expect((getTool("read").promptGuidelines as string[]).some((g) => g.includes("raw file content"))).toBe(true);
+      } finally {
+        vi.unstubAllEnvs();
+        const { shutdownHashStore } = await import("../../src/hash-store");
+        shutdownHashStore();
+      }
+    });
+  });
 });
 
 describe("copy/move default", () => {

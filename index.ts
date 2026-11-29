@@ -279,8 +279,17 @@ export default function (pi: ExtensionAPI): void {
     await syncModelGate(event.model, ctx.cwd);
   }));
 
-  pi.on("before_agent_start", async (_event, ctx) => withRegistrySession(ctx, async () => {
+  async function refreshIfCodemodeChanged(): Promise<void> {
     if (pi.getActiveTools().includes("codemode") !== codemodeActive) await refreshEditTools();
+  }
+
+  pi.on("input", async () => {
+    await refreshIfCodemodeChanged();
+    return { action: "continue" as const };
+  });
+
+  pi.on("before_agent_start", async (_event, ctx) => withRegistrySession(ctx, async () => {
+    await refreshIfCodemodeChanged();
     await syncModelGate(ctx.model, ctx.cwd);
     if (autoReadAll === "off" || autoReadAllInjected) return;
     if (modelDisabled(ctx.model, disableOnModels)) return;
