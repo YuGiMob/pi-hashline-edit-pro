@@ -338,8 +338,8 @@ describe("edit fidelity hints", () => {
   });
 });
 
-describe("provided line endings", () => {
-  it("writes a CRLF separator embedded in text", async () => {
+describe("line endings inherited from the file", () => {
+  it("splits an embedded CRLF and keeps the file's LF endings", async () => {
     await withTempFile("sample.ts", "aaa\nbbb\nccc\n", async ({ cwd, path }) => {
       const { ctx, editTool } = setupIntegrationTest(cwd);
       const hashes = await lineHashes("aaa\nbbb\nccc\n", join(cwd, "sample.ts"));
@@ -348,11 +348,11 @@ describe("provided line endings", () => {
         { remove_from: hashes[1]!, remove_to: hashes[1]!, text: ["B1\r\nB2"] },
         undefined, undefined, ctx,
       );
-      expect(await readFile(path, "utf-8")).toBe("aaa\nB1\r\nB2\nccc\n");
+      expect(await readFile(path, "utf-8")).toBe("aaa\nB1\nB2\nccc\n");
     });
   });
 
-  it("writes a provided CR separator", async () => {
+  it("splits an embedded lone CR and keeps the file's LF endings", async () => {
     await withTempFile("sample.ts", "aaa\nbbb\nccc\n", async ({ cwd, path }) => {
       const { ctx, editTool } = setupIntegrationTest(cwd);
       const hashes = await lineHashes("aaa\nbbb\nccc\n", join(cwd, "sample.ts"));
@@ -361,7 +361,7 @@ describe("provided line endings", () => {
         { remove_from: hashes[1]!, remove_to: hashes[1]!, text: ["B1\rB2"] },
         undefined, undefined, ctx,
       );
-      expect(await readFile(path, "utf-8")).toBe("aaa\nB1\rB2\nccc\n");
+      expect(await readFile(path, "utf-8")).toBe("aaa\nB1\nB2\nccc\n");
     });
   });
 });

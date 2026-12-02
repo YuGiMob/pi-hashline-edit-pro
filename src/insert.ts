@@ -7,7 +7,6 @@ import { batchMemberFor, executeBatchMember, noteBatchFailure, registerBatchPlan
 import { readNormFile, type NormFile } from "./file-reader.ts";
 import { MAX_HASH_LINES, parseHashRef, parsePayloadText, planEdit, preserveDeletionSeparators, resEdit, resolveAnchorLine, type Anchor, type HTEdit, type StripWarningLocation } from "./hashline/index.ts";
 import { TEXT_ENDING_NOTE } from "./constants.ts";
-import type { LineEnding } from "./normalize.ts";
 import { stripAnchorRow } from "./hashline/resolve.ts";
 import { withAnchorSession } from "./anchor-registry.ts";
 import { loadP, loadGuidelines } from "./prompts.ts";
@@ -67,7 +66,7 @@ export function buildInsertEdit(
   preload: NormFile,
   ref: Anchor,
   path: string,
-): { editParams: HTEdit; anchorLine: string | undefined; contentSeparators: (LineEnding | undefined)[] } {
+): { editParams: HTEdit; anchorLine: string | undefined; trailingBreak: boolean } {
   const parsed = parsePayloadText(req.text.length === 0 ? "\n" : req.text);
   const fileLines = splitLines(preload.normalized);
   const line = resolveAnchorLine(ref, fileLines, preload.fileHashes, path);
@@ -82,12 +81,10 @@ export function buildInsertEdit(
           ? [anchorLine, ...parsed.lines]
           : [...parsed.lines, anchorLine],
   };
-  const contentSeparators = anchorLine === undefined
-    ? parsed.separators
-    : req.direction === "after"
-      ? [undefined, ...parsed.separators]
-      : [...parsed.separators, undefined];
-  return { editParams, anchorLine, contentSeparators };
+  const trailingBreak =
+    parsed.separators[parsed.separators.length - 1] !== undefined &&
+    (anchorLine === undefined || req.direction === "after");
+  return { editParams, anchorLine, trailingBreak };
 }
 
 function insertStripWarning(anchorLine: string | undefined, direction: "before" | "after"): StripWarningLocation {
@@ -109,7 +106,8 @@ function planInsertBatchMember(input: BatchPlannerInput): BatchMemberPlan {
   const resWarnings: string[] = [];
   const hedit = resEdit(built.editParams, resWarnings);
   const stripWarning = insertStripWarning(built.anchorLine, req.direction);
-  const effectiveHedit = preserveDeletionSeparators(hedit, input.base.baseLines, input.base.hashes);
+  const withBreak = built.trailingBreak ? { ...hedit, trailing_break: true } : hedit;
+  const effectiveHedit = preserveDeletionSeparators(withBreak, input.base.baseLines, input.base.hashes);
   const planned = planEdit(input.base.content, effectiveHedit, input.base.hashes, {
     filePath: input.displayPath,
     servedHashes: input.served,
@@ -124,7 +122,6 @@ function planInsertBatchMember(input: BatchPlannerInput): BatchMemberPlan {
     foldedLines: built.anchorLine === undefined ? 0 : 1,
     direction: req.direction,
     stripWarning,
-    contentSeparators: built.contentSeparators,
   };
 }
 
@@ -149,7 +146,7 @@ export async function insertPreview(request: unknown, cwd: string, signal?: Abor
       allocation: "shadow",
       signal,
     });
-    const { editParams, anchorLine, contentSeparators } = buildInsertEdit(normalized, preload, ref, targetPath);
+    const { editParams, anchorLine, trailingBreak } = buildInsertEdit(normalized, preload, ref, targetPath);
     const anchorCarry = insertAnchorCarry(normalized.direction, editParams, anchorLine);
     const pipe = await execPipeline(targetPath, editParams, cwd, {
       accessMode: constants.R_OK,
@@ -157,7 +154,7 @@ export async function insertPreview(request: unknown, cwd: string, signal?: Abor
       preloadedNorm: preload,
       signal,
       stripWarning: insertStripWarning(anchorLine, normalized.direction),
-      endingOverrides: contentSeparators,
+      trailingBreak,
       ...(anchorCarry !== undefined ? { anchorCarry } : {}),
     });
     return previewFromPipe(pipe);
@@ -243,14 +240,14 @@ export function buildInsertToolDef(flags: EditToolFlags = DEFAULT_EDIT_FLAGS): I
             accessMode: constants.R_OK | constants.W_OK,
             maxLines: MAX_HASH_LINES,
           });
-          const { editParams, anchorLine, contentSeparators } = buildInsertEdit(req, preload, ref, targetPath);
+          const { editParams, anchorLine, trailingBreak } = buildInsertEdit(req, preload, ref, targetPath);
           const anchorCarry = insertAnchorCarry(req.direction, editParams, anchorLine);
           const pipe = await execPipeline(targetPath, editParams, ctx.cwd, {
             accessMode: constants.R_OK | constants.W_OK,
             signal,
             preloadedNorm: preload,
             stripWarning: insertStripWarning(anchorLine, req.direction),
-            endingOverrides: contentSeparators,
+            trailingBreak,
             ...(anchorCarry !== undefined ? { anchorCarry } : {}),
           });
           return commitEdit(pipe, {
@@ -264,7 +261,6 @@ export function buildInsertToolDef(flags: EditToolFlags = DEFAULT_EDIT_FLAGS): I
             noopNoun: "Insertion",
             foldedAnchorLines: anchorLine === undefined ? 0 : 1,
             prefixWarnings: [...anchorWarnings, ...insertWarnings],
-            endingOverrides: contentSeparators,
           });
         });
       }));

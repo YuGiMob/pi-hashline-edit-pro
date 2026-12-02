@@ -14,11 +14,13 @@ export type HEdit = {
 	content_lines: string[];
 	hash_bounds: [Anchor, Anchor];
 	content_separators?: (LineEnding | undefined)[];
+	trailing_break?: boolean;
 };
 export type RHEdit = {
   content_lines: string[];
   hash_bounds: [RAnchor, RAnchor];
   content_separators?: (LineEnding | undefined)[];
+  trailing_break?: boolean;
 };
 
 interface HMismatch {
@@ -179,7 +181,7 @@ function resolveParsedEdit(removeFrom: string, removeTo: string, parsed: ParsedT
 	return {
 		content_lines: replaceLines,
 		hash_bounds: [parseHashRef(bounds[0], warnings, "remove_from"), parseHashRef(bounds[1], warnings, "remove_to")],
-		...(parsed.separators.some((separator) => separator !== undefined) ? { content_separators: parsed.separators } : {}),
+		...(parsed.separators[parsed.separators.length - 1] !== undefined ? { trailing_break: true } : {}),
 	};
 }
 
@@ -367,6 +369,7 @@ export function valEdit(
 			content_lines: edit.content_lines,
 			hash_bounds: [startResolved, endResolved],
 			...(edit.content_separators !== undefined ? { content_separators: edit.content_separators } : {}),
+			...(edit.trailing_break === true ? { trailing_break: true } : {}),
 		},
 		mismatches,
 	};
