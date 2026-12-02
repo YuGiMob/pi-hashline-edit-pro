@@ -66,7 +66,7 @@ function resToSpan(
     originalLines.every(
       (line, lineIndex) => line === edit.content_lines[lineIndex],
     );
-  if (contentUnchanged && edit.content_separators === undefined) {
+  if (contentUnchanged && edit.content_separators === undefined && edit.trailing_break !== true) {
     return {
       kind: "noop",
       loc: edit.hash_bounds[0].hash,
@@ -77,7 +77,7 @@ function resToSpan(
   if (edit.content_lines.length > 0) {
     const lastIndex = edit.content_lines.length - 1;
     const lastReplacementLine = edit.content_lines[lastIndex]!;
-    const lastEnding = edit.content_separators?.[lastIndex];
+    const hasTrailingBreak = edit.trailing_break === true;
     const endsWithBlank = lastReplacementLine.length === 0;
     const endsAtEofWithoutNewline =
       endLine === fileLines.length && !content.endsWith("\n");
@@ -87,7 +87,7 @@ function resToSpan(
       start: lineStarts[startLine - 1]!,
       end: lineStarts[endLine - 1]! + fileLines[endLine - 1]!.length,
       replacement:
-        endsAtEofWithoutNewline && (endsWithBlank || lastEnding !== undefined)
+        endsAtEofWithoutNewline && (endsWithBlank || hasTrailingBreak)
           ? `${replacement}\n`
           : replacement,
     };

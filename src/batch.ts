@@ -118,6 +118,7 @@ export interface BatchPiece {
   foldedLines: number;
   carryIndex?: number;
   separators?: (LineEnding | undefined)[];
+  trailingBreak?: boolean;
 }
 
 export interface BatchMemberInput {
@@ -772,6 +773,7 @@ export async function executeBatchMember(input: BatchMemberInput): Promise<TResu
     toHash: planned.resolved.hash_bounds[1].hash,
     newLines: [...newLines],
     ...(separators !== undefined ? { separators } : {}),
+    ...(planned.resolved.trailing_break === true ? { trailingBreak: true } : {}),
     warnings: [...memberPlan.warnings, ...planned.warnings],
     noop,
     foldedLines,
@@ -800,7 +802,8 @@ function composeBatchLines(baseContent: string, pieces: BatchPiece[]): string {
   } else if (lines.length > 0) {
     const trailing = pieces.reduce<BatchPiece | undefined>((best, piece) => (best === undefined || piece.end > best.end ? piece : best), undefined);
     const lastEnding = trailing?.separators?.[trailing.newLines.length - 1];
-    if (trailing !== undefined && trailing.end === baseLineCount && lastEnding !== undefined) composed += "\n";
+    const endsWithBreak = lastEnding !== undefined || trailing?.trailingBreak === true;
+    if (trailing !== undefined && trailing.end === baseLineCount && endsWithBreak) composed += "\n";
   }
   return composed;
 }
@@ -892,7 +895,7 @@ async function finishBatch(member: PlannedMember, signal?: AbortSignal): Promise
     }
   }
   const appliedPieces = runtime.pieces.filter((piece) => !piece.noop);
-  const candidatePieces = runtime.pieces.filter((piece) => !piece.noop || changesEnding(piece, base.separators));
+  const candidatePieces = runtime.pieces.filter((piece) => !piece.noop || changesEnding(piece, base.separators) || piece.trailingBreak === true);
   if (candidatePieces.length === 0 && runtime.sources.length === 0) {
     const snapshotId = await safeSnapId(paths.absolutePath, "noop edit");
     return combinedNoop(paths.displayPath, member, runtime, snapshotId);

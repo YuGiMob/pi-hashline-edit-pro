@@ -86,6 +86,7 @@ export interface ExecPipelineOptions {
   served?: ReadonlyMap<string, string>;
   stripWarning?: StripWarningLocation;
   endingOverrides?: (LineEnding | undefined)[];
+  trailingBreak?: boolean;
   preserveDeletionSeparators?: boolean;
   anchorCarry?: number;
 }
@@ -175,7 +176,10 @@ export async function execPipeline(
 ): Promise<PipelineResult> {
 
   const { edit, warnings: editWarnings } = buildReplaceHEdit(params);
-  const anchoredEdit = withEndingOverrides(edit, options?.endingOverrides);
+  const endingEdit = withEndingOverrides(edit, options?.endingOverrides);
+  const overrides = options?.endingOverrides;
+  const overrideBreak = overrides !== undefined && overrides[overrides.length - 1] !== undefined;
+  const anchoredEdit = options?.trailingBreak === true || overrideBreak ? { ...endingEdit, trailing_break: true } : endingEdit;
   const hashStore = options?.store ?? await loadHashStore();
   const preResolvedPath = await resolveTarget(toCwd(targetPath, cwd));
   const served = options?.served ?? servedForPath(preResolvedPath);
