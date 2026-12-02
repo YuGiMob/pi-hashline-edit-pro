@@ -24,6 +24,34 @@ async function waitForConfig(done: () => Promise<boolean>): Promise<void> {
   throw new Error("timed out waiting for config write");
 }
 describe("startup non-blocking prune", () => {
+  it("coalesces pruning across extension instances without blocking session startup", async () => {
+    await withTempDir("startup-shared-prune-", async dir => {
+      const hashStore = await import("../../src/hash-store");
+      await hashStore.loadHashStore();
+      let finishPrune!: (paths: string[]) => void;
+      const pendingPrune = new Promise<string[]>(resolve => { finishPrune = resolve; });
+      const prune = vi.spyOn(hashStore, "pruneMissing").mockReturnValue(pendingPrune);
+      const undo = vi.spyOn(hashStore, "pruneExpiredUndo");
+      try {
+        const { default: register } = await import("../../index");
+        const sessions = Array.from({ length: 8 }, () => {
+          const { pi, handlers } = makePiStub();
+          register(pi);
+          return handlers.get("session_start")({}, { cwd: dir, ui: { notify: vi.fn() } });
+        });
+        await Promise.all(sessions);
+        expect(prune).toHaveBeenCalledTimes(1);
+        expect(undo).not.toHaveBeenCalled();
+      } finally {
+        const runs = prune.mock.calls.length;
+        finishPrune([]);
+        await vi.waitFor(() => expect(undo).toHaveBeenCalledTimes(runs));
+        prune.mockRestore();
+        undo.mockRestore();
+      }
+    });
+  });
+
   it("session_start returns before pruneMissing finishes", async () => {
     await withTempDir("startup-prune-", async dir => {
       const home = join(dir, "home");

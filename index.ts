@@ -33,11 +33,11 @@ import {
   toggleStrictInput,
   adjustDiffContextLines,
   adjustUndoRetentionDays,
-  getUndoRetentionDays,
   setAutoReadAllIgnoreFromText,
   setDisableOnModelsFromText,
 } from "./src/config.ts";
-import { loadHashStore, pruneExpiredUndo, pruneMissing } from "./src/hash-store.ts";
+import { loadHashStore } from "./src/hash-store.ts";
+import { pruneHashStoreOnStartup } from "./src/startup-maintenance.ts";
 import { type AnchorSessionContext, initRegistry, gcRegistrySidecars, clearRegistry, freeAnchors, freeAnchorsForPaths, sessionKeyFor, sessionContextReadable, withAnchorSession, releaseRegistrySession, formatAnchorReclaimNotice, takeReclaimedPaths } from "./src/anchor-registry.ts";
 import { serveRows } from "./src/served.ts";
 import { finalizeTurn, planAssistantMessage } from "./src/batch.ts";
@@ -208,12 +208,7 @@ export default function (pi: ExtensionAPI): void {
     await initHasher();
     loadHashStore()
       .then(async store => {
-        freeAnchorsForPaths(await pruneMissing(store));
-        try {
-          pruneExpiredUndo(store, await getUndoRetentionDays());
-        } catch (error) {
-          console.error("Failed to prune expired undo records:", error);
-        }
+        freeAnchorsForPaths(await pruneHashStoreOnStartup(store));
       })
       .catch(err => {
         console.error("Failed to load hash store:", err);
