@@ -24,7 +24,7 @@ describe("extension registration", () => {
     expect(toolNames.sort()).toEqual(["copy", "grep", "insert", "move", "outline", "read", "replace", "replace_match", "undo_last_change"]);
 
     expect(commandNames.sort()).toEqual(["clear-anchors", "hashline-config"]);
-    expect(eventNames.sort()).toEqual(["before_agent_start", "message_end", "model_select", "session_shutdown", "session_start", "tool_call", "tool_result", "turn_end"]);
+    expect(eventNames.sort()).toEqual(["before_agent_start", "input", "message_end", "model_select", "session_shutdown", "session_start", "tool_call", "tool_result", "turn_end"]);
   });
 });
 
