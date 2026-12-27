@@ -203,7 +203,7 @@ Rows are the file's real lines, so an outline anchor is editable with `replace` 
 | --- | --- |
 | `remove_from` | 5-char anchor marking the FIRST line to remove (inclusive). |
 | `remove_to` | 5-char anchor marking the LAST line to remove (inclusive). |
-| `text` | The exact text to write in place of the removed range, as one string: `""` deletes the range. A trailing line break sets the newline of the last line written instead of adding a blank line; a lone newline writes one blank line. Embedded `\r\n`/`\r`/`\n` split the payload into lines, and every new line takes the file's own line endings rather than the ones typed here, so a CRLF file never receives an LF row; escapes in the tool call are decoded once when the call is parsed, and the tool then writes the string it receives as-is, never decoding again — `\uXXXX` is the character, `\\uXXXX` the literal text. Legacy arrays are converted to text (elements joined with LF); prefer the string form. |
+| `text` | The exact text to write in place of the removed range, as one string: `""` deletes the range. A trailing line break sets the newline of the last line written instead of adding a blank line; a lone newline writes one blank line. Embedded `\r\n`/`\r`/`\n` split the payload into lines, and every new line inherits the separator the file already uses at that position rather than the ones typed here; escapes in the tool call are decoded once when the call is parsed, and the tool then writes the string it receives as-is, never decoding again — `\uXXXX` is the character, `\\uXXXX` the literal text. Legacy arrays are converted to text (elements joined with LF); prefer the string form. |
 
 Example: read showed `hasux│old` and `arvmx│old2`; to replace both:
 
@@ -248,7 +248,7 @@ In a same-message batch it joins the other calls on its file: the batch validate
 | --- | --- |
 | `anchor` | 5-char anchor marking the line next to which the lines go. The anchor line is preserved. A pasted `+hasux│x` diff row or `anchor│` prefix is stripped automatically with a warning. |
 | `direction` | `"after"` inserts below the anchor line, `"before"` above it. |
-| `text` | The exact text to insert, as one string: `""` inserts one blank line (the same as a lone newline). A trailing line break sets the newline of the last line written instead of adding a blank line. Never include the anchor line. Embedded `\r\n`/`\r`/`\n` split the payload into lines, and every inserted line takes the file's own line endings rather than the ones typed here, so a CRLF file never receives an LF row; escapes in the tool call are decoded once when the call is parsed, and the tool then writes the string it receives as-is, never decoding again — `\uXXXX` is the character, `\\uXXXX` the literal text. Legacy arrays are converted to text (elements joined with LF); prefer the string form. |
+| `text` | The exact text to insert, as one string: `""` inserts one blank line (the same as a lone newline). A trailing line break sets the newline of the last line written instead of adding a blank line. Never include the anchor line. Embedded `\r\n`/`\r`/`\n` split the payload into lines, and every inserted line inherits the separator the file already uses at that position rather than the ones typed here; escapes in the tool call are decoded once when the call is parsed, and the tool then writes the string it receives as-is, never decoding again — `\uXXXX` is the character, `\\uXXXX` the literal text. Legacy arrays are converted to text (elements joined with LF); prefer the string form. |
 
 Nothing is removed and the inserted lines are written exactly as given; the anchor line and every other line stay in place. An empty `text` payload inserts one blank line. To seed an empty file, read it and insert after the `anchor│` empty-line row.
 
@@ -553,7 +553,7 @@ Config, SQLite (including WAL/SHM and undo history), registry sidecars, and the 
 
 Background snapshot pruning and registry sidecar GC skip `EPERM`/`EACCES` without deleting records or logging each inaccessible path. Unexpected errors remain visible; tool file-access failures and SQLite errors are not silenced.
 
-启动时的快照扫描和过期撤销记录清理按进程、数据库路径合并：并发启动共用同一任务，成功后一分钟内的新会话跳过重复清理。间隔从任务完成时计算，清理仍在后台执行，失败后允许下次启动重试。每个等待中的会话分别释放本轮失效路径的锚点；跳过清理的会话不会重放旧路径，以免误释放已重新创建文件的锚点。共享状态也适用于同一进程内分别加载的扩展实例。
+Startup snapshot pruning and expired-undo cleanup coalesce per process and database path: concurrent starts share one background task, and a new session starting within one minute of a successful run skips the duplicate cleanup. The interval is measured from completion; cleanup stays off the startup path, and a failed run can retry on the next startup. Every waiting session releases its own anchors for the paths that run found missing; a session skipped during the cooldown does not replay old paths, so anchors of a file recreated meanwhile are not freed by mistake. The shared state also covers extension instances loaded separately in the same process.
 
 ### Environment variables
 
