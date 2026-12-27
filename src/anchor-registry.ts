@@ -45,6 +45,91 @@ interface OwnedAnchorMap {
   [Symbol.iterator](): IterableIterator<[string, OwnedAnchor]>;
 }
 
+interface PathIndexedOwnedMap extends OwnedAnchorMap {
+  anchorsForPath(path: string): readonly string[];
+  paths(): Iterable<string>;
+}
+
+class OwnedAnchorStore implements PathIndexedOwnedMap {
+  private readonly anchors = new Map<string, OwnedAnchor>();
+  private readonly byPath = new Map<string, Set<string>>();
+
+  get size(): number {
+    return this.anchors.size;
+  }
+
+  has(anchor: string): boolean {
+    return this.anchors.has(anchor);
+  }
+
+  get(anchor: string): OwnedAnchor | undefined {
+    return this.anchors.get(anchor);
+  }
+
+  set(anchor: string, entry: OwnedAnchor): this {
+    const previous = this.anchors.get(anchor);
+    if (previous !== undefined && previous.path !== entry.path) this.unlink(anchor, previous.path);
+    this.anchors.set(anchor, entry);
+    let group = this.byPath.get(entry.path);
+    if (group === undefined) {
+      group = new Set();
+      this.byPath.set(entry.path, group);
+    }
+    group.add(anchor);
+    return this;
+  }
+
+  delete(anchor: string): boolean {
+    const previous = this.anchors.get(anchor);
+    if (previous === undefined) return false;
+    this.anchors.delete(anchor);
+    this.unlink(anchor, previous.path);
+    return true;
+  }
+
+  clear(): void {
+    this.anchors.clear();
+    this.byPath.clear();
+  }
+
+  keys(): IterableIterator<string> {
+    return this.anchors.keys();
+  }
+
+  values(): IterableIterator<OwnedAnchor> {
+    return this.anchors.values();
+  }
+
+  entries(): IterableIterator<[string, OwnedAnchor]> {
+    return this.anchors.entries();
+  }
+
+  [Symbol.iterator](): IterableIterator<[string, OwnedAnchor]> {
+    return this.anchors.entries();
+  }
+
+  anchorsForPath(path: string): readonly string[] {
+    const group = this.byPath.get(path);
+    return group === undefined ? [] : [...group];
+  }
+
+  paths(): IterableIterator<string> {
+    return this.byPath.keys();
+  }
+
+  private unlink(anchor: string, path: string): void {
+    const group = this.byPath.get(path);
+    if (group === undefined) return;
+    group.delete(anchor);
+    if (group.size === 0) this.byPath.delete(path);
+  }
+}
+
+function isPathIndexedOwnedMap(map: OwnedAnchorMap): map is PathIndexedOwnedMap {
+  const candidate = map as Partial<PathIndexedOwnedMap>;
+  return typeof candidate.anchorsForPath === "function" && typeof candidate.paths === "function";
+}
+
 interface AnchorMintedSet {
   readonly size: number;
   has(anchor: string): boolean;
@@ -173,6 +258,7 @@ interface SessionState {
 	usageClock: number;
 	reclaimed: string[];
 	shadow?: boolean;
+	freeAnchors?: string[];
 }
 
 const SIDECAR_SUFFIX = ".registry.jsonl";
@@ -196,7 +282,7 @@ function newSessionState(seed?: string): SessionState {
 			probe = (probe * 256 + byte) % ANCHOR_COUNT;
 		}
 	}
-	return { owned: new Map(), served: new Map(), everMinted: new Set(), probe, allocatedChecksum: new Map(), lastUsedAt: new Map(), usageClock: 0, reclaimed: [] };
+	return { owned: new OwnedAnchorStore(), served: new Map(), everMinted: new Set(), probe, allocatedChecksum: new Map(), lastUsedAt: new Map(), usageClock: 0, reclaimed: [], freeAnchors: [] };
 }
 
 function seedServedFromOwned(state: SessionState): void {
@@ -533,8 +619,8 @@ function touchPath(state: SessionState, path: string): void {
 	state.usageClock += 1;
 	state.lastUsedAt.set(path, state.usageClock);
 }
-
 function hasOwnedPath(state: SessionState, path: string): boolean {
+	if (isPathIndexedOwnedMap(state.owned)) return state.owned.anchorsForPath(path).length > 0;
 	for (const entry of state.owned.values()) {
 		if (entry.path === path) return true;
 	}
@@ -543,10 +629,15 @@ function hasOwnedPath(state: SessionState, path: string): boolean {
 
 function evictPath(state: SessionState, path: string): string[] {
 	const anchors: string[] = [];
-	for (const [anchor, entry] of state.owned) {
-		if (entry.path === path) {
-			anchors.push(anchor);
-			state.owned.delete(anchor);
+	if (isPathIndexedOwnedMap(state.owned)) {
+		anchors.push(...state.owned.anchorsForPath(path));
+		for (const anchor of anchors) state.owned.delete(anchor);
+	} else {
+		for (const [anchor, entry] of state.owned) {
+			if (entry.path === path) {
+				anchors.push(anchor);
+				state.owned.delete(anchor);
+			}
 		}
 	}
 	state.served.delete(path);
@@ -557,10 +648,20 @@ function evictPath(state: SessionState, path: string): string[] {
 	return anchors;
 }
 
-export function reclaimAnchorSpace(state: SessionState, protectPath?: string): string | undefined {
-	if (state.shadow) return undefined;
+function pickReclaimVictim(state: SessionState, protectPath?: string): string | undefined {
 	let victim: string | undefined;
 	let victimTime = Number.POSITIVE_INFINITY;
+	if (isPathIndexedOwnedMap(state.owned)) {
+		for (const path of state.owned.paths()) {
+			if (path === protectPath) continue;
+			const time = state.lastUsedAt.get(path) ?? -1;
+			if (time < victimTime) {
+				victimTime = time;
+				victim = path;
+			}
+		}
+		return victim;
+	}
 	for (const [, entry] of state.owned) {
 		if (entry.path === protectPath) continue;
 		const time = state.lastUsedAt.get(entry.path) ?? -1;
@@ -569,6 +670,12 @@ export function reclaimAnchorSpace(state: SessionState, protectPath?: string): s
 			victim = entry.path;
 		}
 	}
+	return victim;
+}
+
+export function reclaimAnchorSpace(state: SessionState, protectPath?: string): string | undefined {
+	if (state.shadow) return undefined;
+	const victim = pickReclaimVictim(state, protectPath);
 	if (victim === undefined) return undefined;
 	evictPath(state, victim);
 	state.reclaimed.push(victim);
@@ -586,15 +693,37 @@ export function mintAnchor(state: SessionState, protectPath?: string): string {
         }
       }
     }
-    for (let step = 1; step <= ANCHOR_COUNT; step++) {
-      const candidate = anchorAt((state.probe + step) % ANCHOR_COUNT);
-      if (!state.owned.has(candidate)) {
-        state.probe = (state.probe + step) % ANCHOR_COUNT;
-        for (const served of state.served.values()) served.delete(candidate);
-        return candidate;
+    const free = state.freeAnchors;
+    while (free !== undefined && free.length > 0) {
+      const candidate = free.pop()!;
+      if (state.owned.has(candidate)) continue;
+      for (const served of state.served.values()) served.delete(candidate);
+      return candidate;
+    }
+    const poolFull = !state.shadow && state.owned.size >= ANCHOR_COUNT;
+    if (!poolFull) {
+      for (let step = 1; step <= ANCHOR_COUNT; step++) {
+        const candidate = anchorAt((state.probe + step) % ANCHOR_COUNT);
+        if (!state.owned.has(candidate)) {
+          state.probe = (state.probe + step) % ANCHOR_COUNT;
+          for (const served of state.served.values()) served.delete(candidate);
+          return candidate;
+        }
       }
     }
-    if (reclaimAnchorSpace(state, protectPath) === undefined) break;
+    if (state.shadow) break;
+    const victim = pickReclaimVictim(state, protectPath);
+    if (victim === undefined) break;
+    const freed = evictPath(state, victim);
+    state.reclaimed.push(victim);
+    if (freed.length === 0) continue;
+    if (freed.length > 1) {
+      state.freeAnchors ??= [];
+      state.freeAnchors.push(...freed.slice(1));
+    }
+    const candidate = freed[0]!;
+    for (const served of state.served.values()) served.delete(candidate);
+    return candidate;
   }
   throw new Error(
     `${ANCHOR_POOL_EXHAUSTED_PREFIX}; use write for very large files.`,
@@ -681,6 +810,7 @@ export function clearRegistry(): void {
 	state.allocatedChecksum.clear();
 	state.lastUsedAt.clear();
 	state.reclaimed.length = 0;
+	state.freeAnchors = [];
 	appendEvent({ kind: "clear" });
 }
 

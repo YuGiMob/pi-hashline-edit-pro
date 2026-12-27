@@ -184,6 +184,57 @@ describe("mintAnchor reclamation", () => {
     expect(state.served.has("/old.ts")).toBe(false);
     expect(state.owned.get(anchorAt(2))).toBeDefined();
   }, 15000);
+  it("reclaims repeated one-anchor victims without scanning a full pool per mint", () => {
+    const state = foldRegistryEvents([]);
+    const active = "/active";
+    const entries = new Map<string, { path: string; checksum: string }>();
+    const groups = new Map<string, Set<string>>();
+    let checks = 0;
+    const add = (anchor: string, path: string): void => {
+      entries.set(anchor, { path, checksum: "c" });
+      const group = groups.get(path) ?? new Set<string>();
+      group.add(anchor);
+      groups.set(path, group);
+    };
+    const remove = (anchor: string): boolean => {
+      const entry = entries.get(anchor);
+      if (!entry) return false;
+      entries.delete(anchor);
+      const group = groups.get(entry.path);
+      group?.delete(anchor);
+      if (group && group.size === 0) groups.delete(entry.path);
+      return true;
+    };
+    add("active", active);
+    for (let index = 1; index <= 8; index += 1) {
+      add(`small${index}`, `/small-${index}`);
+      state.lastUsedAt.set(`/small-${index}`, index);
+    }
+    state.lastUsedAt.set(active, 9);
+    state.everMinted = fullyMinted();
+    const owned = {
+      get size() { return ANCHOR_COUNT; },
+      has(anchor: string) { checks += 1; return entries.has(anchor); },
+      get(anchor: string) { return entries.get(anchor); },
+      set(anchor: string, entry: { path: string; checksum: string }) { add(anchor, entry.path); return owned; },
+      delete(anchor: string) { return remove(anchor); },
+      clear() { entries.clear(); groups.clear(); },
+      keys: () => entries.keys(),
+      values: () => entries.values(),
+      entries: () => entries.entries(),
+      [Symbol.iterator]: () => entries.entries(),
+      anchorsForPath: (path: string) => [...(groups.get(path) ?? [])],
+      paths: () => groups.keys(),
+    };
+    state.owned = owned as never;
+    state.served.set("/stale", new Map([["small1", "stale"]]));
+    for (let index = 0; index < 8; index += 1) add(mintAnchor(state as never, active), active);
+    expect(checks).toBe(0);
+    expect(state.reclaimed).toEqual(["/small-1", "/small-2", "/small-3", "/small-4", "/small-5", "/small-6", "/small-7", "/small-8"]);
+    expect(state.served.get("/stale")?.has("small1")).toBe(false);
+    expect([...groups.keys()]).toEqual([active]);
+    expect(groups.get(active)?.size).toBe(9);
+  });
 });
 
 describe("mintAnchor saturation", () => {

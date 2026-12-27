@@ -200,10 +200,6 @@ export default function (pi: ExtensionAPI): void {
 
   pi.on("session_start", async (_event, ctx) => withRegistrySession(ctx, async () => {
     const active = pi.getActiveTools();
-    baseAnchorTools.clear();
-    for (const tool of ANCHOR_TOOL_NAMES) {
-      if (active.includes(tool)) baseAnchorTools.add(tool);
-    }
     pi.setActiveTools(active.filter((t) => t !== "edit"));
     await initHasher();
     loadHashStore()
@@ -231,6 +227,11 @@ export default function (pi: ExtensionAPI): void {
     grepFlavorCwd = grepEnabled ? undefined : ctx.cwd;
     const sessionBranch = (ctx as { sessionManager?: { getBranch?: () => Array<{ type?: string; customType?: string }> } }).sessionManager?.getBranch?.() ?? [];
     autoReadAllInjected = sessionBranch.some((entry) => entry.type === "custom_message" && entry.customType === AUTO_READ_ALL_CUSTOM_TYPE);
+    const gatedAtStart = disableOnModels.length > 0 && modelDisabled(ctx.model, disableOnModels);
+    baseAnchorTools.clear();
+    for (const tool of ANCHOR_TOOL_NAMES) {
+      if (gatedAtStart || active.includes(tool)) baseAnchorTools.add(tool);
+    }
     await refreshEditTools();
     pi.setActiveTools(
       pi.getActiveTools().filter((tool) => tool === "grep" || configEnablesTool(tool, config)),

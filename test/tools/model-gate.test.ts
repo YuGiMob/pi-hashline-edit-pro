@@ -112,6 +112,18 @@ describe("disableOnModels gate", () => {
     });
   });
 
+  it("restores edit tools after resuming a session saved while gated", async () => {
+    await withTempDir("model-gate-resume-", async (dir) => {
+      await writeConfig(dir, { autoRead: true, anchorGrepEnabled: true, disableOnModels: ["openai/*"], outlineEnabled: true });
+      const { pi, handlers, getActive } = makePiStub(["read", "grep"]);
+      register(pi);
+      await handlers.get("session_start")!({}, sessionContext(dir, OPENAI));
+      expect(getActive()).toEqual(["read", "grep"]);
+      await handlers.get("model_select")!(modelSelect(ANTHROPIC, OPENAI), sessionContext(dir, ANTHROPIC));
+      expect([...getActive()].sort()).toEqual([...ANCHOR_TOOLS, "outline"].sort());
+    });
+  });
+
   it("swaps vanilla and anchored read as the gate lifts and returns", async () => {
     await withTempDir("model-gate-read-switch-", async (dir) => {
       await writeConfig(dir, { autoRead: true, anchorGrepEnabled: true, disableOnModels: ["openai/*"], readOnDisabledModels: "vanilla" });
