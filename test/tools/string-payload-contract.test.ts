@@ -77,13 +77,23 @@ describe("string payload contract", () => {
     });
   });
 
-  it("sets a line's ending from a trailing break without adding a blank line", async () => {
+  it("ends the last written line from a trailing break and keeps the file's ending", async () => {
     await withTempFile("sample.ts", "alpha\r\nbeta\r\ngamma\r\n", async ({ cwd, path }) => {
       const { ctx, readTool, getTool } = setupIntegrationTest(cwd);
       const text = getText(await readTool.execute("r1", { path: "sample.ts" }, undefined, undefined, ctx));
       const beta = anchorFor(text, "beta");
-      await getTool("replace").execute("e1", { remove_from: beta, remove_to: beta, text: "beta\n" }, undefined, undefined, ctx);
-      expect(await readFile(path, "utf-8")).toBe("alpha\r\nbeta\ngamma\r\n");
+      await getTool("replace").execute("e1", { remove_from: beta, remove_to: beta, text: "BETA1\nBETA2\n" }, undefined, undefined, ctx);
+      expect(await readFile(path, "utf-8")).toBe("alpha\r\nBETA1\r\nBETA2\r\ngamma\r\n");
+    });
+  });
+
+  it("adds the final newline from a trailing break at EOF with the file's ending", async () => {
+    await withTempFile("sample.ts", "alpha\nbeta", async ({ cwd, path }) => {
+      const { ctx, readTool, getTool } = setupIntegrationTest(cwd);
+      const text = getText(await readTool.execute("r1", { path: "sample.ts" }, undefined, undefined, ctx));
+      const beta = anchorFor(text, "beta");
+      await getTool("replace").execute("e1", { remove_from: beta, remove_to: beta, text: "BETA\n" }, undefined, undefined, ctx);
+      expect(await readFile(path, "utf-8")).toBe("alpha\nBETA\n");
     });
   });
 

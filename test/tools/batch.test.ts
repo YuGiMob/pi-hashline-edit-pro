@@ -1064,8 +1064,8 @@ describe("batched insert strip warnings", () => {
   });
 });
 
-describe("batched provided line endings", () => {
-  it("applies embedded separators from batch members", async () => {
+describe("batched line endings inherited from the file", () => {
+  it("keeps the file's LF endings for embedded payload separators", async () => {
     await withTempFile("sample.txt", "a\nb\nc\n", async ({ cwd, path }) => {
       const { getTool, handlers, ctx } = await setupBatchTools(cwd);
       const readTool = getTool("read");
@@ -1080,7 +1080,7 @@ describe("batched provided line endings", () => {
       await editTool.execute("p1", firstArgs, undefined, undefined, ctx);
       const last = await editTool.execute("p2", secondArgs, undefined, undefined, ctx);
       expect(last.content[0].text).toContain("Batch 1: 2 edits applied as one commit");
-      expect(await readFile(path, "utf-8")).toBe("A1\r\nA2\nb\nC\n");
+      expect(await readFile(path, "utf-8")).toBe("A1\nA2\nb\nC\n");
     });
   });
 });

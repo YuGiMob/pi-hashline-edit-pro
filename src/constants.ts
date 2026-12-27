@@ -9,7 +9,7 @@ export const MAX_GREP_LINE_BYTES = 500;
 export const MAX_DIFF_INPUT_BYTES = 1024 * 1024;
 
 export const TEXT_ENDING_NOTE =
-  "A trailing line break sets the newline of the last line written instead of adding a blank line; a lone newline writes one blank line.";
+  "A trailing line break ends the last line written instead of adding a blank line; a lone newline writes one blank line. New lines take the file's own line endings, never the ones typed here.";
 
 export const HASH_STORE_BUSY_TIMEOUT = 1000;
 export const HASH_STORE_VERSION = 10;

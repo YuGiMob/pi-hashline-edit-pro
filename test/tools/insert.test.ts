@@ -612,14 +612,14 @@ describe("insert tool rendering", () => {
   });
 });
 
-describe("provided line endings", () => {
-  it("writes a CRLF separator embedded in lines", async () => {
+describe("line endings inherited from the file", () => {
+  it("splits an embedded CRLF and keeps the file's LF endings", async () => {
     await withTempFile("sample.ts", "alpha\nbeta\n", async ({ cwd, path }) => {
       const { ctx, readTool, getTool } = setupIntegrationTest(cwd);
       const text = getText(await readTool.execute("r1", { path: "sample.ts" }, undefined, undefined, ctx));
       const alphaHash = extractHash(text.split("\n").find((line) => line.includes("│alpha"))!);
       await getTool("insert").execute("i1", { anchor: alphaHash, direction: "after", text: ["I1\r\nI2"] }, undefined, undefined, ctx);
-      expect(await readFile(path, "utf-8")).toBe("alpha\nI1\r\nI2\nbeta\n");
+      expect(await readFile(path, "utf-8")).toBe("alpha\nI1\nI2\nbeta\n");
     });
   });
 });
