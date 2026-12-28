@@ -5,7 +5,7 @@ import { execPipeline, type ReplaceDetails, previewFromPipe, previewError } from
 import { commitEdit } from "./commit.ts";
 import { batchMemberFor, executeBatchMember, noteBatchFailure, registerBatchPlanner, type BatchMemberPlan, type BatchPlannerInput } from "./batch.ts";
 import { readNormFile, type NormFile } from "./file-reader.ts";
-import { MAX_HASH_LINES, parseHashRef, parsePayloadText, planEdit, preserveDeletionSeparators, resEdit, resolveAnchorLine, type Anchor, type HTEdit, type StripWarningLocation } from "./hashline/index.ts";
+import { MAX_HASH_LINES, parseHashRef, parsePayloadText, planEdit, resEdit, resolveAnchorLine, type Anchor, type HTEdit, type StripWarningLocation } from "./hashline/index.ts";
 import { TEXT_ENDING_NOTE } from "./constants.ts";
 import { stripAnchorRow } from "./hashline/resolve.ts";
 import { withAnchorSession } from "./anchor-registry.ts";
@@ -107,8 +107,7 @@ function planInsertBatchMember(input: BatchPlannerInput): BatchMemberPlan {
   const hedit = resEdit(built.editParams, resWarnings);
   const stripWarning = insertStripWarning(built.anchorLine, req.direction);
   const withBreak = built.trailingBreak ? { ...hedit, trailing_break: true } : hedit;
-  const effectiveHedit = preserveDeletionSeparators(withBreak, input.base.baseLines, input.base.hashes);
-  const planned = planEdit(input.base.content, effectiveHedit, input.base.hashes, {
+  const planned = planEdit(input.base.content, withBreak, input.base.hashes, {
     filePath: input.displayPath,
     servedHashes: input.served,
     signal: input.signal,

@@ -12,7 +12,6 @@ import {
   changedRange,
   lineHashes,
   planEdit,
-  preserveDeletionSeparators,
   MAX_HASH_LINES,
   type HEdit,
   type PlannedEdit,
@@ -725,13 +724,12 @@ export async function executeBatchMember(input: BatchMemberInput): Promise<TResu
   }
   const kind = input.member.kind;
   const displayPath = runtime.paths?.displayPath ?? input.targetPath;
-  const effectiveHedit = preserveDeletionSeparators(memberPlan.hedit, base.baseLines, base.hashes);
   let planned: PlannedEdit;
   if (memberPlan.planned !== undefined) {
     planned = memberPlan.planned;
   } else {
     try {
-      planned = planEdit(base.content, effectiveHedit, base.hashes, {
+      planned = planEdit(base.content, memberPlan.hedit, base.hashes, {
         filePath: displayPath,
         servedHashes: memberPlan.servedOverride ?? runtime.served,
         signal: input.signal,

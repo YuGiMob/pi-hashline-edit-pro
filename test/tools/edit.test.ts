@@ -366,8 +366,8 @@ describe("line endings inherited from the file", () => {
   });
 });
 
-describe("replace deletion keeps block separators", () => {
-  it("keeps a trailing separator blank included in the deleted range", async () => {
+describe("replace pure deletion removes the selected range", () => {
+  it("removes bbb through the blank after it", async () => {
     await withTempFile("sample.ts", "aaa\n\nbbb\n\nccc\n", async ({ cwd, path }) => {
       const { ctx, readTool, editTool } = setupIntegrationTest(cwd);
       const rows = getText(await readTool.execute("r1", { path: "sample.ts" }, undefined, undefined, ctx)).split("\n");
@@ -375,12 +375,12 @@ describe("replace deletion keeps block separators", () => {
       const bbb = extractHash(rows[bbbIndex]!);
       const blankAfter = extractHash(rows[bbbIndex + 1]!);
       const result = await editTool.execute("e1", { remove_from: bbb, remove_to: blankAfter, text: [] }, undefined, undefined, ctx);
-      expect(result.content[0].text).toContain("Added 0 line(s), removed 1 line(s).");
-      expect(await readFile(path, "utf-8")).toBe("aaa\n\n\nccc\n");
+      expect(result.content[0].text).toContain("Added 0 line(s), removed 2 line(s).");
+      expect(await readFile(path, "utf-8")).toBe("aaa\n\nccc\n");
     });
   });
 
-  it("keeps a leading separator blank included in the deleted range", async () => {
+  it("removes the blank before bbb through bbb", async () => {
     await withTempFile("sample.ts", "aaa\n\nbbb\nccc\n", async ({ cwd, path }) => {
       const { ctx, readTool, editTool } = setupIntegrationTest(cwd);
       const rows = getText(await readTool.execute("r1", { path: "sample.ts" }, undefined, undefined, ctx)).split("\n");
@@ -388,21 +388,11 @@ describe("replace deletion keeps block separators", () => {
       const blankBefore = extractHash(rows[bbbIndex - 1]!);
       const bbb = extractHash(rows[bbbIndex]!);
       await editTool.execute("e1", { remove_from: blankBefore, remove_to: bbb, text: [] }, undefined, undefined, ctx);
-      expect(await readFile(path, "utf-8")).toBe("aaa\n\nccc\n");
-    });
-  });
-
-  it("still deletes a blank line when the range is blank", async () => {
-    await withTempFile("sample.ts", "aaa\n\nccc\n", async ({ cwd, path }) => {
-      const { ctx, readTool, editTool } = setupIntegrationTest(cwd);
-      const rows = getText(await readTool.execute("r1", { path: "sample.ts" }, undefined, undefined, ctx)).split("\n");
-      const blank = extractHash(rows[1]!);
-      await editTool.execute("e1", { remove_from: blank, remove_to: blank, text: [] }, undefined, undefined, ctx);
       expect(await readFile(path, "utf-8")).toBe("aaa\nccc\n");
     });
   });
 
-  it("keeps separator blanks on both edges of a deleted range", async () => {
+  it("removes the blank before through the blank after bbb", async () => {
     await withTempFile("sample.ts", "aaa\n\nbbb\n\nccc\n", async ({ cwd, path }) => {
       const { ctx, readTool, editTool } = setupIntegrationTest(cwd);
       const rows = getText(await readTool.execute("r1", { path: "sample.ts" }, undefined, undefined, ctx)).split("\n");
@@ -410,11 +400,22 @@ describe("replace deletion keeps block separators", () => {
       const blankBefore = extractHash(rows[bbbIndex - 1]!);
       const blankAfter = extractHash(rows[bbbIndex + 1]!);
       await editTool.execute("e1", { remove_from: blankBefore, remove_to: blankAfter, text: [] }, undefined, undefined, ctx);
-      expect(await readFile(path, "utf-8")).toBe("aaa\n\n\nccc\n");
+      expect(await readFile(path, "utf-8")).toBe("aaa\nccc\n");
     });
   });
 
-  it("does not keep boundary blanks when the replacement is not empty", async () => {
+  it("removes a single blank line alone and reports the lost separator", async () => {
+    await withTempFile("sample.ts", "aaa\n\nccc\n", async ({ cwd, path }) => {
+      const { ctx, readTool, editTool } = setupIntegrationTest(cwd);
+      const rows = getText(await readTool.execute("r1", { path: "sample.ts" }, undefined, undefined, ctx)).split("\n");
+      const blank = extractHash(rows[1]!);
+      const result = await editTool.execute("e1", { remove_from: blank, remove_to: blank, text: [] }, undefined, undefined, ctx);
+      expect(result.content[0].text).toContain("[H_SEPARATOR_LOST]");
+      expect(await readFile(path, "utf-8")).toBe("aaa\nccc\n");
+    });
+  });
+
+  it("still replaces the selected range when the replacement is not empty", async () => {
     await withTempFile("sample.ts", "aaa\n\nbbb\n\nccc\n", async ({ cwd, path }) => {
       const { ctx, readTool, editTool } = setupIntegrationTest(cwd);
       const rows = getText(await readTool.execute("r1", { path: "sample.ts" }, undefined, undefined, ctx)).split("\n");
@@ -423,6 +424,39 @@ describe("replace deletion keeps block separators", () => {
       const blankAfter = extractHash(rows[bbbIndex + 1]!);
       await editTool.execute("e1", { remove_from: blankBefore, remove_to: blankAfter, text: ["X"] }, undefined, undefined, ctx);
       expect(await readFile(path, "utf-8")).toBe("aaa\nX\nccc\n");
+    });
+  });
+
+  it("removes a middle line together with the blank before and the blank after it", async () => {
+    await withTempFile("sample.ts", "a\n\nb\n\nc\n", async ({ cwd, path }) => {
+      const { ctx, readTool, editTool } = setupIntegrationTest(cwd);
+      const rows = getText(await readTool.execute("r1", { path: "sample.ts" }, undefined, undefined, ctx)).split("\n");
+      const blankBefore = extractHash(rows[1]!);
+      const blankAfter = extractHash(rows[3]!);
+      await editTool.execute("e1", { remove_from: blankBefore, remove_to: blankAfter, text: [] }, undefined, undefined, ctx);
+      expect(await readFile(path, "utf-8")).toBe("a\nc\n");
+    });
+  });
+
+  it("removes a trailing blank together with the last content line", async () => {
+    await withTempFile("sample.ts", "a\n\nb\n", async ({ cwd, path }) => {
+      const { ctx, readTool, editTool } = setupIntegrationTest(cwd);
+      const rows = getText(await readTool.execute("r1", { path: "sample.ts" }, undefined, undefined, ctx)).split("\n");
+      const blankBefore = extractHash(rows[1]!);
+      const b = extractHash(rows[2]!);
+      await editTool.execute("e1", { remove_from: blankBefore, remove_to: b, text: [] }, undefined, undefined, ctx);
+      expect(await readFile(path, "utf-8")).toBe("a\n");
+    });
+  });
+
+  it("removes a leading content line together with the blank after it", async () => {
+    await withTempFile("sample.ts", "a\n\nb\n", async ({ cwd, path }) => {
+      const { ctx, readTool, editTool } = setupIntegrationTest(cwd);
+      const rows = getText(await readTool.execute("r1", { path: "sample.ts" }, undefined, undefined, ctx)).split("\n");
+      const a = extractHash(rows[0]!);
+      const blankAfter = extractHash(rows[1]!);
+      await editTool.execute("e1", { remove_from: a, remove_to: blankAfter, text: [] }, undefined, undefined, ctx);
+      expect(await readFile(path, "utf-8")).toBe("b\n");
     });
   });
 });

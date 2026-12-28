@@ -216,7 +216,7 @@ Example: read showed `hasux│old` and `arvmx│old2`; to replace both:
 ```
 
 Single line: use the same anchor for `remove_from` and `remove_to`.
-A deletion keeps blank lines at the edges of the removed range, so the separators around a block survive the edit; target a blank line on its own to delete it. Deleting every line empties the file; the result names the new empty-line anchor, so a follow-up `replace` on it can seed content without a `read`.
+A pure deletion removes exactly the selected range, including blank lines at its edges, just like a non-empty replacement; deleting a single blank line alone removes it, still reporting `[H_SEPARATOR_LOST]` when it separated two content lines. Deleting every line empties the file; the result names the new empty-line anchor, so a follow-up `replace` on it can seed content without a `read`.
 
 The extension checks the request before any file I/O, so a bad request never touches the file.
 

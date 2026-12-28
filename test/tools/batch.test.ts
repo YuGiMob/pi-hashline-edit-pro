@@ -1020,7 +1020,7 @@ describe("same-turn edit batches", () => {
     });
   });
 
-  it("keeps separator blanks for batched deletions", async () => {
+  it("removes the full selected range for batched deletions", async () => {
     await withTempFile("sample.txt", "a\n\nb\n\nc\n\nd\n", async ({ cwd, path }) => {
       const { getTool, handlers, ctx } = await setupBatchTools(cwd);
       const readTool = getTool("read");
@@ -1035,7 +1035,7 @@ describe("same-turn edit batches", () => {
       await editTool.execute("d1", bArgs, undefined, undefined, ctx);
       const last = await editTool.execute("d2", cArgs, undefined, undefined, ctx);
       expect(last.content[0].text).toContain("Batch 1: 2 edits applied as one commit");
-      expect(await readFile(path, "utf-8")).toBe("a\n\n\n\nd\n");
+      expect(await readFile(path, "utf-8")).toBe("a\n\nd\n");
     });
   });
 });

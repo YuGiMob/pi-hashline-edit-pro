@@ -3,7 +3,7 @@ import { constants } from "node:fs";
 import { execPipeline, noteAnchorError, previewFromPipe, previewError, type ReplaceDetails } from "./replace.ts";
 import { commitEdit } from "./commit.ts";
 import { readNormFile, type NormFile } from "./file-reader.ts";
-import { fmtRegion, MAX_HASH_LINES, parseHashRef, planEdit, preserveDeletionSeparators, resEdit, resolveAnchorLine, stripAnchorRow, type Anchor } from "./hashline/index.ts";
+import { fmtRegion, MAX_HASH_LINES, parseHashRef, planEdit, resEdit, resolveAnchorLine, stripAnchorRow, type Anchor } from "./hashline/index.ts";
 import { servedForPath, withAnchorSession } from "./anchor-registry.ts";
 import { batchMemberFor, executeBatchMember, noteBatchFailure, registerBatchPlanner, type BatchMemberPlan, type BatchPlannerInput } from "./batch.ts";
 import { loadP, loadGuidelines } from "./prompts.ts";
@@ -208,8 +208,7 @@ function planReplaceMatchBatchMember(input: BatchPlannerInput): BatchMemberPlan 
   const matchPlan = buildReplaceMatchEdit(req, refs, preload, input.displayPath, input.served);
   const resWarnings: string[] = [];
   const hedit = resEdit(matchPlan.editParams, resWarnings);
-  const effectiveHedit = preserveDeletionSeparators(hedit, input.base.baseLines, input.base.hashes);
-  const planned = planEdit(input.base.content, effectiveHedit, input.base.hashes, {
+  const planned = planEdit(input.base.content, hedit, input.base.hashes, {
     filePath: input.displayPath,
     servedHashes: matchPlan.servedOverride ?? input.served,
     signal: input.signal,

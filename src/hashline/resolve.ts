@@ -1,4 +1,4 @@
-import { abortIf, rejectUnknownFields, clipLine, decodeStringArray, assertNoNul, isBlankLine } from "../utils.ts";
+import { abortIf, rejectUnknownFields, clipLine, decodeStringArray, assertNoNul } from "../utils.ts";
 import { parseHashRef, parsePayloadText, parseTextWithSeparators, type Anchor, type ParsedText } from "./parse.ts";
 import { HASH_SEP, stripRowPrefix, lineChecksum, type RowPrefixKind } from "./hash.ts";
 import { HASH_RUN } from "./alphabet.ts";
@@ -304,25 +304,6 @@ export function swapReversedRanges(
 	return { ...edit, hash_bounds: [endRef, startRef] as [Anchor, Anchor] };
 }
 
-export function preserveDeletionSeparators(edit: HEdit, fileLines: string[], fileHashes: string[]): HEdit {
-	if (edit.content_lines.length > 0) return edit;
-	const lineByHash = new Map<string, number>();
-	for (let index = 0; index < fileHashes.length; index++) {
-		const hash = fileHashes[index]!;
-		if (!lineByHash.has(hash)) lineByHash.set(hash, index);
-	}
-	const fromLine = lineByHash.get(edit.hash_bounds[0].hash);
-	const toLine = lineByHash.get(edit.hash_bounds[1].hash);
-	if (fromLine === undefined || toLine === undefined) return edit;
-	const rangeStart = Math.min(fromLine, toLine);
-	const rangeEnd = Math.max(fromLine, toLine);
-	let start = rangeStart;
-	let end = rangeEnd;
-	while (start <= end && isBlankLine(fileLines[start])) start += 1;
-	while (end >= start && isBlankLine(fileLines[end])) end -= 1;
-	if (start > end || (start === rangeStart && end === rangeEnd)) return edit;
-	return { ...edit, hash_bounds: [{ hash: fileHashes[start]! }, { hash: fileHashes[end]! }] };
-}
 
 export function valEdit(
 	edit: HEdit,

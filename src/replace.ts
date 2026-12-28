@@ -18,7 +18,6 @@ import { applyEdit,
   lineHashes,
   planEdit,
   resEdit,
-  preserveDeletionSeparators,
   MAX_HASH_LINES,
   RangeStaleError,
   AnchorMismatchError,
@@ -87,7 +86,6 @@ export interface ExecPipelineOptions {
   stripWarning?: StripWarningLocation;
   endingOverrides?: (LineEnding | undefined)[];
   trailingBreak?: boolean;
-  preserveDeletionSeparators?: boolean;
   anchorCarry?: number;
 }
 
@@ -138,8 +136,7 @@ function planReplaceBatchMember(input: BatchPlannerInput): BatchMemberPlan {
   assertReq(req);
   const literalEscapes = literalEscapeHints([req.text], "text");
   const built = buildReplaceHEdit(req);
-  const effectiveHedit = preserveDeletionSeparators(built.edit, input.base.baseLines, input.base.hashes);
-  const planned = planEdit(input.base.content, effectiveHedit, input.base.hashes, {
+  const planned = planEdit(input.base.content, built.edit, input.base.hashes, {
     filePath: input.displayPath,
     servedHashes: input.served,
     signal: input.signal,
@@ -187,9 +184,7 @@ export async function execPipeline(
     targetPath, cwd, { signal: options?.signal, accessMode: options?.accessMode, maxLines: MAX_HASH_LINES, store: hashStore, noPersist: options?.noPersist, allocation: options?.noPersist ? "shadow" : "real", preloadedNorm: options?.preloadedNorm },
   );
   const displayPath = toDisplayPath(cwd, absolutePath, targetPath);
-  const effectiveEdit = options?.preserveDeletionSeparators === false
-    ? anchoredEdit
-    : preserveDeletionSeparators(anchoredEdit, splitLines(originalNormalized), originalHashes);
+  const effectiveEdit = anchoredEdit;
 
   let anchorResult: ReturnType<typeof applyEdit>;
   try {

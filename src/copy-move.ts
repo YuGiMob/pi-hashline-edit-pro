@@ -11,7 +11,6 @@ import {
   MAX_HASH_LINES,
   parseHashRef,
   planEdit,
-  preserveDeletionSeparators,
   resEdit,
   resolveAnchorLine,
   stripAnchorRow,
@@ -605,7 +604,6 @@ async function executeCrossFile(
       accessMode: constants.R_OK | constants.W_OK,
       signal,
       preloadedNorm: prepared.sourcePreload,
-      preserveDeletionSeparators: false,
     });
     return commitMovePair({
       source: { pipe: sourcePipe, displayPath: prepared.sourceDisplay, absolutePath: source.absolute, mutationTargetPath: source.resolved, foldedAnchorLines: 0 },
@@ -647,8 +645,7 @@ function planTransferBatchMember(kind: TransferKind): BatchMemberPlanner {
     const transferPlan = buildTransferEdit({ kind, refs, preload, displayPath: input.displayPath, served: input.served });
     const resWarnings: string[] = [];
     const hedit = resEdit(transferPlan.editParams, resWarnings);
-    const effectiveHedit = preserveDeletionSeparators(hedit, input.base.baseLines, input.base.hashes);
-    const planned = planEdit(input.base.content, effectiveHedit, input.base.hashes, {
+    const planned = planEdit(input.base.content, hedit, input.base.hashes, {
       filePath: input.displayPath,
       servedHashes: transferPlan.servedOverride ?? input.served,
       signal: input.signal,
@@ -759,7 +756,6 @@ async function executeBatchCrossMove(
       accessMode: constants.R_OK | constants.W_OK,
       signal,
       preloadedNorm: prepared.sourcePreload,
-      preserveDeletionSeparators: false,
     });
   } catch (error) {
     noteBatchFailure(member, error);
@@ -846,7 +842,6 @@ export async function transferPreview(kind: TransferKind, request: unknown, cwd:
       accessMode: constants.R_OK,
       noPersist: true,
       preloadedNorm: prepared.sourcePreload,
-      preserveDeletionSeparators: false,
       signal,
     });
     const destinationPreview = previewFromPipe(destinationPipe);
